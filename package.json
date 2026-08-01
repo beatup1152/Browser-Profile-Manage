@@ -1,0 +1,20 @@
+{
+  "name": "browser-profile-manager",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "migrate": "ts-node src/migrate.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "keytar": "^7.9.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.11",
+    "@types/node": "^22.5.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.4"
+  }
+}
