@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign in — Browser Profile Manager</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    margin: 0;
+    background: #f5f5f5;
+  }
+  form {
+    background: #fff;
+    padding: 2rem;
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+    width: 280px;
+  }
+  h1 {
+    font-size: 1.2rem;
+    margin: 0;
+  }
+  label {
+    display: block;
+    margin-top: 1rem;
+    font-size: 0.9rem;
+  }
+  input {
+    width: 100%;
+    padding: 0.5rem;
+    margin-top: 0.25rem;
+    box-sizing: border-box;
+  }
+  button {
+    margin-top: 1.5rem;
+    width: 100%;
+    padding: 0.6rem;
+  }
+  #error {
+    color: #b00020;
+    display: none;
+    margin-top: 1rem;
+    font-size: 0.9rem;
+  }
+</style>
+</head>
+<body>
+<form method="post" action="/login">
+  <h1>Sign in</h1>
+  <label>Email<input type="email" name="email" required autofocus /></label>
+  <label>Password<input type="password" name="password" required /></label>
+  <p id="error">Invalid email or password.</p>
+  <button type="submit">Sign in</button>
+</form>
+<script>
+  if (new URLSearchParams(location.search).get("error")) {
+    document.getElementById("error").style.display = "block";
+  }
+</script>
+</body>
+</html>

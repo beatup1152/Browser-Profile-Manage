@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
 
 const SERVICE = "browser-profile-manager";
-const ACCOUNT = "master-key";
 
-let cachedKey: Buffer | undefined;
-let warnedFallback = false;
+const cache = new Map<string, Buffer>();
+const warnedFallbackFor = new Set<string>();
 
 type Keytar = typeof import("keytar");
 
@@ -19,59 +18,72 @@ function loadKeytar(): Keytar | undefined {
   }
 }
 
-function fallbackFromEnv(): Buffer {
-  const key = process.env.PROFILE_MANAGER_MASTER_KEY;
+function fallbackFromEnv(account: string, envVar: string): Buffer {
+  const key = process.env[envVar];
   if (!key) {
     throw new Error(
-      "No OS keychain available and PROFILE_MANAGER_MASTER_KEY is not set. " +
-        "On a desktop with a working keychain this isn't needed; on headless " +
-        "hosts, generate one with `openssl rand -base64 32` and set it as an env var."
+      `No OS keychain available and ${envVar} is not set. On a desktop with a ` +
+        "working keychain this isn't needed; on headless hosts, generate one " +
+        `with \`openssl rand -base64 32\` and set it as ${envVar}.`
     );
   }
-  if (!warnedFallback) {
+  if (!warnedFallbackFor.has(account)) {
     console.warn(
-      "[browser-profile-manager] OS keychain unavailable — falling back to " +
-        "PROFILE_MANAGER_MASTER_KEY env var. This is expected in headless/CI " +
+      `[browser-profile-manager] OS keychain unavailable — falling back to ` +
+        `${envVar} env var for "${account}". This is expected in headless/CI ` +
         "environments but should not happen on an operator's desktop."
     );
-    warnedFallback = true;
+    warnedFallbackFor.add(account);
   }
   const buf = Buffer.from(key, "base64");
   if (buf.length !== 32) {
-    throw new Error("PROFILE_MANAGER_MASTER_KEY must decode to 32 bytes (AES-256).");
+    throw new Error(`${envVar} must decode to 32 bytes.`);
   }
   return buf;
 }
 
 /**
- * Returns the AES-256 master key, sourced from the OS keychain (Windows
- * Credential Manager / macOS Keychain / libsecret on Linux desktops) via
- * keytar. Generates and persists a new key on first use. Falls back to
- * PROFILE_MANAGER_MASTER_KEY only when no keychain backend is reachable.
+ * Returns a 32-byte secret for `account`, sourced from the OS keychain
+ * (Windows Credential Manager / macOS Keychain / libsecret on Linux
+ * desktops) via keytar. Generates and persists a new secret on first use.
+ * Falls back to `envVar` only when no keychain backend is reachable.
  */
-export async function getOrCreateMasterKey(): Promise<Buffer> {
-  if (cachedKey) return cachedKey;
+export async function getOrCreateSecret(account: string, envVar: string): Promise<Buffer> {
+  const cached = cache.get(account);
+  if (cached) return cached;
 
   const keytar = loadKeytar();
   if (!keytar) {
-    cachedKey = fallbackFromEnv();
-    return cachedKey;
+    const key = fallbackFromEnv(account, envVar);
+    cache.set(account, key);
+    return key;
   }
 
   try {
-    const existing = await keytar.getPassword(SERVICE, ACCOUNT);
+    const existing = await keytar.getPassword(SERVICE, account);
     if (existing) {
-      cachedKey = Buffer.from(existing, "base64");
-      return cachedKey;
+      const key = Buffer.from(existing, "base64");
+      cache.set(account, key);
+      return key;
     }
 
     const generated = randomBytes(32).toString("base64");
-    await keytar.setPassword(SERVICE, ACCOUNT, generated);
-    cachedKey = Buffer.from(generated, "base64");
-    return cachedKey;
+    await keytar.setPassword(SERVICE, account, generated);
+    const key = Buffer.from(generated, "base64");
+    cache.set(account, key);
+    return key;
   } catch {
     // keytar loaded but the backend call failed (e.g. no Secret Service / D-Bus session).
-    cachedKey = fallbackFromEnv();
-    return cachedKey;
+    const key = fallbackFromEnv(account, envVar);
+    cache.set(account, key);
+    return key;
   }
+}
+
+export function getOrCreateMasterKey(): Promise<Buffer> {
+  return getOrCreateSecret("master-key", "PROFILE_MANAGER_MASTER_KEY");
+}
+
+export function getOrCreateSessionSecret(): Promise<Buffer> {
+  return getOrCreateSecret("session-secret", "PROFILE_MANAGER_SESSION_SECRET");
 }
